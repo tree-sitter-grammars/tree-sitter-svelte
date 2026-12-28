@@ -1,21 +1,25 @@
-
 name: Publish package
 
 on:
   push:
     tags: ["*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{github.workflow}}-${{github.ref}}
+  cancel-in-progress: true
 
 jobs:
   npm:
     uses: tree-sitter/workflows/.github/workflows/package-npm.yml@main
     with:
-      package-name: "@tree-sitter-grammars/tree-sitter-yaml"
+      package-name: "@tree-sitter-grammars/tree-sitter-svelte"
     secrets:
       NODE_AUTH_TOKEN: ${{secrets.NPM_TOKEN}}
   crates:
     uses: tree-sitter/workflows/.github/workflows/package-crates.yml@main
     with:
-      package-name: tree-sitter-svelte-ng
+      package-name: "tree-sitter-svelte-ng"
     secrets:
       CARGO_REGISTRY_TOKEN: ${{secrets.CARGO_TOKEN}}
   pypi:
