@@ -2,6 +2,7 @@
   "name": "@tree-sitter-grammars/tree-sitter-svelte",
   "version": "1.0.2",
   "description": "Svelte grammar for tree-sitter",
+  "type": "module",
   "repository": "github:tree-sitter-grammars/tree-sitter-svelte",
   "publishConfig": {
     "access": "public"
@@ -28,16 +29,15 @@
   "dependencies": {
     "node-addon-api": "^8.1.0",
     "node-gyp-build": "^4.8.2",
-    "tree-sitter-html": "^0.23.0"
+    "tree-sitter-html": "^0.23.2"
   },
   "devDependencies": {
-    "eslint": "^9.10.0",
-    "eslint-config-google": "^0.14.0",
     "prebuildify": "^6.0.1",
-    "tree-sitter-cli": "^0.23.0"
+    "tree-sitter": "^0.25.0",
+    "tree-sitter-cli": "^0.27.3"
   },
   "peerDependencies": {
-    "tree-sitter": "^0.21.1"
+    "tree-sitter": "^0.25.0"
   },
   "peerDependenciesMeta": {
     "tree_sitter": {
@@ -46,24 +46,11 @@
   },
   "scripts": {
     "install": "node-gyp-build",
-    "lint": "eslint grammar.js",
     "prestart": "tree-sitter build --wasm",
     "start": "tree-sitter playground",
     "test": "node --test bindings/node/*_test.js"
   },
-  "tree-sitter": [
-    {
-      "scope": "source.svelte",
-      "injection-regex": "svelte",
-      "file-types": [
-        "svelte"
-      ],
-      "highlights": [
-        "queries/highlights.scm"
-      ],
-      "injections": [
-        "queries/injections.scm"
-      ]
-    }
-  ]
+  "overrides": {
+    "tree-sitter": "^0.25.0"
+  }
 }

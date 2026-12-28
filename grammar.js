@@ -8,9 +8,9 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
-const HTML = require('tree-sitter-html/grammar');
+import HTML from 'tree-sitter-html/grammar.js';
 
-module.exports = grammar(HTML, {
+export default grammar(HTML, {
   name: 'svelte',
 
   conflicts: $ => [
