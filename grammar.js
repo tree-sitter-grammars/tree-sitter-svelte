@@ -39,11 +39,6 @@ export default grammar(HTML, {
     ':',
   ],
 
-  extras: $ => [
-    $.comment,
-    /\s+/,
-  ],
-
   supertypes: $ => [
     $._node,
   ],
@@ -69,7 +64,7 @@ export default grammar(HTML, {
     _single_quoted_attribute_value: $ => repeat1(
       choice(
         // Either any random non-expression piece of string…
-        /[^{']+/,
+        token.immediate(/[^{']+/),
         // …or an expression.
         $.expression,
       ),
@@ -78,7 +73,7 @@ export default grammar(HTML, {
     _double_quoted_attribute_value: $ => repeat1(
       choice(
         // Either any random non-expression piece of string…
-        /[^{"]+/,
+        token.immediate(/[^{"]+/),
         // …or an expression.
         $.expression,
       ),
@@ -299,9 +294,18 @@ export default grammar(HTML, {
 
     attribute_name: _ => /[^<>{}"'/=\s]+/,
 
-    attribute_value: _ => /[^<>{}"'=\s]+/,
+    attribute_value: _ => /[^<>{}"'=\s][^<>{}"'\s]*/,
 
-    text: _ => /[^<>{}&\s]([^<>{}&]*[^<>{}&\s])?/,
+    // `<` and `&` are text unless they can start a tag or an entity.
+    text: _ => {
+      const char = /[^<{}&\s]|<+[^<{}&\sA-Za-z\/!?]|&+[^<{}&\sA-Za-z#]/;
+      const space = /[<&]*\s/;
+      return token(choice(
+        seq(char, optional(seq(repeat(choice(char, space)), char))),
+        seq(/[<&]+\s/, repeat(choice(char, space)), char),
+        '&',
+      ));
+    },
   },
 });
 
