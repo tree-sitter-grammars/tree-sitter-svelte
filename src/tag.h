@@ -1,5 +1,5 @@
-#include "tree_sitter/array.h"
-
+#include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 
 typedef enum {
@@ -13,7 +13,6 @@ typedef enum {
     EMBED,
     FRAME,
     HR,
-    IMAGE,
     IMG,
     INPUT,
     ISINDEX,
@@ -104,6 +103,7 @@ typedef enum {
     S,
     SAMP,
     SCRIPT,
+    SEARCH,
     SECTION,
     SELECT,
     SLOT,
@@ -136,8 +136,6 @@ typedef enum {
     END_,
 } TagType;
 
-typedef Array(char) String;
-
 typedef struct {
     char tag_name[16];
     TagType tag_type;
@@ -145,10 +143,10 @@ typedef struct {
 
 typedef struct {
     TagType type;
-    String custom_tag_name;
+    uint32_t name_hash; // only for CUSTOM
 } Tag;
 
-static const TagMapEntry TAG_TYPES_BY_TAG_NAME[126] = {
+static const TagMapEntry TAG_TYPES_BY_TAG_NAME[] = {
     {"area",       AREA      },
     {"base",       BASE      },
     {"basefont",   BASEFONT  },
@@ -159,7 +157,6 @@ static const TagMapEntry TAG_TYPES_BY_TAG_NAME[126] = {
     {"embed",      EMBED     },
     {"frame",      FRAME     },
     {"hr",         HR        },
-    {"image",      IMAGE     },
     {"img",        IMG       },
     {"input",      INPUT     },
     {"isindex",    ISINDEX   },
@@ -248,6 +245,7 @@ static const TagMapEntry TAG_TYPES_BY_TAG_NAME[126] = {
     {"s",          S         },
     {"samp",       SAMP      },
     {"script",     SCRIPT    },
+    {"search",     SEARCH    },
     {"section",    SECTION   },
     {"select",     SELECT    },
     {"slot",       SLOT      },
@@ -274,70 +272,44 @@ static const TagMapEntry TAG_TYPES_BY_TAG_NAME[126] = {
     {"ul",         UL        },
     {"var",        VAR       },
     {"video",      VIDEO     },
-    {"custom",     CUSTOM    },
 };
 
 static const TagType TAG_TYPES_NOT_ALLOWED_IN_PARAGRAPHS[] = {
-    ADDRESS, ARTICLE, ASIDE, BLOCKQUOTE, DETAILS, DIV,    DL, FIELDSET, FIGCAPTION, FIGURE, FOOTER, FORM, H1,
-    H2,      H3,      H4,    H5,         H6,      HEADER, HR, MAIN,     NAV,        OL,     P,      PRE,  SECTION,
+    ADDRESS,  ARTICLE,    ASIDE,  BLOCKQUOTE, DETAILS, DIALOG, DIV, DL,
+    FIELDSET, FIGCAPTION, FIGURE, FOOTER,     FORM,    H1,     H2,  H3,
+    H4,       H5,         H6,     HEADER,     HGROUP,  HR,     MAIN, MENU,
+    NAV,      OL,         P,      PRE,        SEARCH,  SECTION, TABLE, UL,
 };
 
-static TagType tag_type_for_name(const String *tag_name) {
-    for (int i = 0; i < 126; i++) {
+#define ARRAY_LENGTH(array) (sizeof(array) / sizeof((array)[0]))
+
+// The name must be padded with zeros.
+static TagType tag_type_for_name(const char name[sizeof(TAG_TYPES_BY_TAG_NAME[0].tag_name)]) {
+    for (unsigned i = 0; i < ARRAY_LENGTH(TAG_TYPES_BY_TAG_NAME); i++) {
         const TagMapEntry *entry = &TAG_TYPES_BY_TAG_NAME[i];
-        if (strlen(entry->tag_name) == tag_name->size &&
-            memcmp(tag_name->contents, entry->tag_name, tag_name->size) == 0) {
+        if (memcmp(name, entry->tag_name, sizeof(entry->tag_name)) == 0) {
             return entry->tag_type;
         }
     }
     return CUSTOM;
 }
 
-static inline Tag tag_new() {
-    Tag tag;
-    tag.type = END_;
-    tag.custom_tag_name = (String)array_new();
-    return tag;
-}
-
-static inline Tag tag_for_name(String name) {
-    Tag tag = tag_new();
-    tag.type = tag_type_for_name(&name);
-    if (tag.type == CUSTOM) {
-        tag.custom_tag_name = name;
-    } else {
-        array_delete(&name);
-    }
-    return tag;
-}
-
-static inline void tag_free(Tag *self) {
-    if (self->type == CUSTOM) {
-        array_delete(&self->custom_tag_name);
-    }
-}
-
 static inline bool tag_is_void(const Tag *self) { return self->type < END_OF_VOID_TAGS; }
 
 static inline bool tag_eq(const Tag *self, const Tag *other) {
-    if (self->type != other->type) {
-        return false;
-    }
-    if (self->type == CUSTOM) {
-        if (self->custom_tag_name.size != other->custom_tag_name.size) {
-            return false;
-        }
-        if (memcmp(self->custom_tag_name.contents, other->custom_tag_name.contents, self->custom_tag_name.size) != 0) {
-            return false;
-        }
-    }
-    return true;
+    return self->type == other->type && self->name_hash == other->name_hash;
 }
 
-static bool tag_can_contain(Tag *self, const Tag *other) {
+static inline bool is_table_section(TagType type) { return type == TBODY || type == TFOOT || type == THEAD; }
+
+// See https://html.spec.whatwg.org/multipage/syntax.html#optional-tags
+static bool tag_can_contain(const Tag *self, const Tag *other) {
     TagType child = other->type;
 
     switch (self->type) {
+        case HEAD:
+            return child != BODY;
+
         case LI:
             return child != LI;
 
@@ -346,7 +318,7 @@ static bool tag_can_contain(Tag *self, const Tag *other) {
             return child != DT && child != DD;
 
         case P:
-            for (int i = 0; i < 26; i++) {
+            for (unsigned i = 0; i < ARRAY_LENGTH(TAG_TYPES_NOT_ALLOWED_IN_PARAGRAPHS); i++) {
                 if (child == TAG_TYPES_NOT_ALLOWED_IN_PARAGRAPHS[i]) {
                     return false;
                 }
@@ -354,22 +326,33 @@ static bool tag_can_contain(Tag *self, const Tag *other) {
             return true;
 
         case COLGROUP:
-            return child == COL;
+            return child == COL || child == TEMPLATE;
 
         case RB:
         case RT:
         case RP:
-            return child != RB && child != RT && child != RP;
+            return child != RB && child != RT && child != RP && child != RTC;
+
+        case RTC:
+            return child != RB && child != RTC;
 
         case OPTGROUP:
             return child != OPTGROUP;
 
+        case OPTION:
+            return child != OPTION && child != OPTGROUP;
+
+        case THEAD:
+        case TBODY:
+        case TFOOT:
+            return !is_table_section(child);
+
         case TR:
-            return child != TR;
+            return child != TR && !is_table_section(child);
 
         case TD:
         case TH:
-            return child != TD && child != TH && child != TR;
+            return child != TD && child != TH && child != TR && !is_table_section(child);
 
         default:
             return true;
