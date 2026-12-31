@@ -1,0 +1,42 @@
+==================================
+Special characters in text
+==================================
+
+<p>a > b && c <d-e></d-e> < f & {g} -> h <= 3 <3 &</p>
+
+---
+
+(document
+  (element
+    (start_tag
+      (tag_name))
+    (text)
+    (element
+      (start_tag
+        (tag_name))
+      (end_tag
+        (tag_name)))
+    (text)
+    (text)
+    (expression
+      (svelte_raw_text))
+    (text)
+    (text)
+    (end_tag
+      (tag_name))))
+
+==================================
+Entities
+==================================
+
+&amp;&lt;b&frac12; &#128512; &nbsp
+
+---
+
+(document
+  (entity)
+  (entity)
+  (text)
+  (entity)
+  (entity)
+  (entity))

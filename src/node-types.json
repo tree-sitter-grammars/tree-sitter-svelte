@@ -8,6 +8,10 @@
         "named": true
       },
       {
+        "type": "comment",
+        "named": true
+      },
+      {
         "type": "const_tag",
         "named": true
       },
@@ -1076,8 +1080,7 @@
   },
   {
     "type": "comment",
-    "named": true,
-    "extra": true
+    "named": true
   },
   {
     "type": "const",
